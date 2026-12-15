@@ -8,8 +8,8 @@ typedef enum {
 	HTML_GT,
 	HTML_ID,
 	HTML_LT,
-	HTML_QUOTE,
 	HTML_SLASH,
+	HTML_STRING
 } HtmlToken;
 
 typedef struct {
