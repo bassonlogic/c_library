@@ -14,9 +14,16 @@ static int current_col = 1;
 static int prev_row = 1;
 static int prev_col = 1;
 
+static int level = 0;
+/* static HtmlElement *current_element; */
+static Html *html;
+
+/* --- Prototypes --- */
+
+
+/* --- Code --- */
 Html *init_html(const char *html_file)
 {
-	Html *html;
 	HtmlElement *body, *head;
 
 	html = malloc(sizeof(Html));
@@ -31,6 +38,8 @@ Html *init_html(const char *html_file)
 
 	html->body = body;
 	html->head = head;
+
+	html->file = fopen(html_file, "r");
 
 	return html;
 }
@@ -49,10 +58,12 @@ char get_token() {
 	return ch;
 }
 
-HtmlToken next_token(Html *html)
+HtmlToken next_token()
 {
-	char c = NULL;
+	char c;
 	int i;
+	int temp_size;
+	char *temp;
 
 	get_token();
 	while(isspace(ch)) get_token();
@@ -64,8 +75,48 @@ HtmlToken next_token(Html *html)
 		token = HTML_ID;
 	}
 
+	if (ch == '\'' || ch == '"' || ch == '`') {
+		c = ch;
+		temp_size = 1024;
+		temp = malloc(temp_size);
+		
+		i = 0;
+		while ((ch = get_token()) != EOF) {
+			if (ch == c) { ch = fgetc(html->file); break; }
+			
+			if (i >= temp_size) {
+				temp_size *= 2;
+				temp = realloc(temp, temp_size);
+			}
+			
+			if (ch == '\\') {
+				temp[i++] = '\\';
+				ch = get_token();
+				if (ch == c) { temp[i++] = ch; continue; }
+			}
+
+			temp[i++] = ch;
+		}
+
+		temp[i++] = '\0';
+
+		temp_size = i;
+		string = malloc(temp_size);
+		
+		for (i = 0; i < temp_size; i++) {
+			string[i] = temp[i];
+		}
+
+		string[i] = '\0';
+		free(temp);
+		token = HTML_STRING;
+		return token;
+	}
+
+
 	switch (ch) {
 		case '<':
+			
 			token = HTML_LT;
 			break;
 		case '>':
@@ -81,48 +132,7 @@ HtmlToken next_token(Html *html)
 			token = HTML_EOF;
 			break;
 		case '\n':
-			token = next_token(html);
-			break;
-		case '\'':
-			c = '\'';
-		case '"':
-			if (!c) c = '"';
-		case '`':
-			if (!c) c = '`';
-			temp_size = 1024;
-			temp = malloc(temp_size);
-			
-			i = 0;
-			while ((ch = get_token()) != EOF) {
-				if (ch = c) { ch = fgetc(html->file); break; }
-				
-				if (i >= temp_size) {
-					temp_size *= 2;
-					temp = realloc(temp_size, temp);
-				}
-				
-				if (ch == '\\') {
-					temp[i++] = '\\';
-					ch = get_token();
-					if (ch == c) { temp[i++] = ch; continue; }
-				}
-
-				temp[i++];
-				i++;
-			}
-
-			temp[i++] = '\0';
-
-			temp_size = i;
-			string = malloc(temp_size);
-			
-			for (i = 0; i < temp_size; i++) {
-				string[i] = temp[i];
-			}
-
-			string[i] = '\0';
-			free(temp);
-			token = HTML_STRING;
+			token = next_token();
 			break;
 	}
 
@@ -133,39 +143,12 @@ HtmlToken next_token(Html *html)
 void expect(HtmlToken expect)
 {
 	if (token == expect) {
-		token = next_token(html);
+		token = next_token();
 		return;
 	} else {
 		fprintf(stderr, "[HTML][r: %d, c: %d]: Expected token <> but got token <>\n", prev_row, prev_col);
 		exit(1);
 	}
-}
-
-void parse_tag()
-{
-	expect(HTML_LT);
-	if (token == HTML_SLASH) {
-		parse_end();
-		return;
-	}
-	expect(HTML_ID);
-	while (token == HTML_ID) {
-		parse_attr();
-	}
-	expect(HTML_GT);
-}
-
-void parse_attr()
-{
-	expect(HTML_ID);
-	expect(HTML_EQ);
-	expect(HTML_STRING);
-}
-
-void parse_content()
-{
-	/* TODO: Parse for text or for tags and then for tags in the text */
-	while (token != HTML_LT) continue;
 }
 
 void parse_end()
@@ -176,10 +159,39 @@ void parse_end()
 	expect(HTML_GT);
 }
 
-
-void html_run(Html *html)
+void parse_attr()
 {
-	while ((token = next_token(html)) != HTML_EOF) {
+	expect(HTML_ID);
+	expect(HTML_EQ);
+	expect(HTML_STRING);
+}
+
+void parse_tag()
+{
+	expect(HTML_LT);
+	if (token == HTML_SLASH) {
+		parse_end();
+		level -= 1;
+		return;
+	}
+	level += 1;
+	expect(HTML_ID);
+	while (token == HTML_ID) {
+		parse_attr();
+	}
+	expect(HTML_GT);
+}
+
+void parse_content()
+{
+	/* TODO: Parse for text or for tags and then for tags in the text */
+	while (token != HTML_LT) continue;
+}
+
+void run_html(Html *html)
+{
+	printf("pointer: %p\n", (void *)html);
+	while ((token = next_token()) != HTML_EOF) {
 		if (token == HTML_LT) {
 			parse_tag();
 		} else {
@@ -191,3 +203,11 @@ void html_run(Html *html)
 
 /* --- Symbol Table --- */
 
+/* --- Help --- */
+char *token_to_string(HtmlToken _token)
+{
+	char *array[] = {
+		"=", "EOF", ">", "ID", "<", "/", "STRING"
+	};
+	return array[_token];
+}

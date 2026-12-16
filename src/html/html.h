@@ -5,6 +5,7 @@
 
 typedef enum {
 	HTML_EQ,
+	HTML_EOF,
 	HTML_GT,
 	HTML_ID,
 	HTML_LT,
@@ -33,7 +34,7 @@ typedef struct {
 	FILE *file;
 } Html;
 
-void html_init(const char *html_file);
-
+Html *init_html(const char *html_file);
+void run_html(Html *html);
 
 #endif
