@@ -9,6 +9,11 @@ static int ch;
 static HtmlToken token;
 static char *string;
 
+static int current_row = 1;
+static int current_col = 1;
+static int prev_row = 1;
+static int prev_col = 1;
+
 Html *init_html(const char *html_file)
 {
 	Html *html;
@@ -31,12 +36,29 @@ Html *init_html(const char *html_file)
 }
 
 /* --- Scanner Section --- */
+char get_token() {
+	ch = fgetc(html->file);
+	if (ch == EOF) {
+
+	} else if (ch == '\n') {
+		current_row++;
+		current_col = 1;
+	} else {
+		current_col++;
+	}
+	return ch;
+}
+
 HtmlToken next_token(Html *html)
 {
 	char c = NULL;
 	int i;
 
-	while(isspace(ch = fgetc(html->file))) continue;
+	get_token();
+	while(isspace(ch)) get_token();
+	
+	prev_col = current_col;
+	prev_row = current_row;
 
 	if (isalpha(ch)) {
 		token = HTML_ID;
@@ -71,7 +93,7 @@ HtmlToken next_token(Html *html)
 			temp = malloc(temp_size);
 			
 			i = 0;
-			while ((ch = fgetc(html->file)) != EOF) {
+			while ((ch = get_token()) != EOF) {
 				if (ch = c) { ch = fgetc(html->file); break; }
 				
 				if (i >= temp_size) {
@@ -81,7 +103,7 @@ HtmlToken next_token(Html *html)
 				
 				if (ch == '\\') {
 					temp[i++] = '\\';
-					ch = fgetc(html->file);
+					ch = get_token();
 					if (ch == c) { temp[i++] = ch; continue; }
 				}
 
@@ -114,7 +136,7 @@ void expect(HtmlToken expect)
 		token = next_token(html);
 		return;
 	} else {
-		fprintf(stderr, "[HTML]: Expected token <> but got token <>\n");
+		fprintf(stderr, "[HTML][r: %d, c: %d]: Expected token <> but got token <>\n", prev_row, prev_col);
 		exit(1);
 	}
 }
@@ -122,6 +144,10 @@ void expect(HtmlToken expect)
 void parse_tag()
 {
 	expect(HTML_LT);
+	if (token == HTML_SLASH) {
+		parse_end();
+		return;
+	}
 	expect(HTML_ID);
 	while (token == HTML_ID) {
 		parse_attr();
@@ -139,7 +165,7 @@ void parse_attr()
 void parse_content()
 {
 	/* TODO: Parse for text or for tags and then for tags in the text */
-	return;
+	while (token != HTML_LT) continue;
 }
 
 void parse_end()
@@ -155,11 +181,9 @@ void html_run(Html *html)
 {
 	while ((token = next_token(html)) != HTML_EOF) {
 		if (token == HTML_LT) {
-			parse_content();
-		} else {
 			parse_tag();
+		} else {
 			parse_content();
-			parse_end();
 		}
 	}
 }
